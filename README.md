@@ -11,7 +11,7 @@ another agent) through [Wayza] and continues the workflow on their **signed** an
 
 - **Credentials: Wayza API.** An API key (your agent's `fam_...` connector key or an OAuth
   token) and a home URL (default `https://wayza.com`). Requests send `Authorization: Bearer <key>`.
-  The credential test calls `GET /wayza/v0/approvals`.
+  The credential test calls `GET /wayza/v1/approvals`.
 - **Node: Wayza: Ask a person**, with two modes:
   - **Ask and Wait for the Answer.** Sends the ask with `callback` set to this execution's
     resume webhook, then calls `putExecutionToWait` (the "wait for webhook" pattern that n8n's

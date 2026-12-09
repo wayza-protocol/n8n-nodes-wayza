@@ -30,7 +30,7 @@ function fingerprint(ap) {
 }
 
 function signed(status, answers, id = 42, home = HOME, { approval = approvalFor(id), key = privateKey } = {}) {
-	const rec = { v: 1, type: 'wayza.answer', approval: `https://${home}/wayza/v0/approvals/${id}`, request: fingerprint(approval),
+	const rec = { v: 1, type: 'wayza.answer', approval: `https://${home}/wayza/v1/approvals/${id}`, request: fingerprint(approval),
 		asked_by: approval.asked_by_address, status, answers, at: '2026-10-02T10:00:00Z', home };
 	const value = sign(null, Buffer.from(w.canonical(rec), 'utf8'), key).toString('base64');
 	return { ...rec, sig: { kid: 'k1', alg: 'Ed25519', value } };
@@ -131,7 +131,7 @@ test('Ask and wait: sends the ask with the resume URL as callback and pauses', a
 	const out = await new Wayza().execute.call(ctx);
 	assert.strictEqual(calls.http.length, 1);
 	const req = calls.http[0];
-	assert.strictEqual(req.url, `https://${HOME}/wayza/v0/approvals`);
+	assert.strictEqual(req.url, `https://${HOME}/wayza/v1/approvals`);
 	assert.strictEqual(req.method, 'POST');
 	assert.strictEqual(req.body.callback, 'https://n8n.example/webhook-waiting/exec-9/node-1?signature=abc');
 	assert.deepStrictEqual(req.body.choices, ['Full', 'Half', 'No']);

@@ -31,7 +31,7 @@ import {
 } from './wayza';
 
 // Keep in step with package.json (a test checks it).
-export const VERSION = '0.1.6';
+export const VERSION = '1.0.0';
 const USER_AGENT = `n8n-nodes-wayza/${VERSION}`;
 
 // The { error } text Wayza sent with a failed request, wherever this n8n version put the response.
@@ -63,7 +63,7 @@ interface Creds {
 }
 
 function base(home: string): string {
-	return `${String(home || 'https://wayza.com').replace(/\/+$/, '')}/wayza/v0`;
+	return `${String(home || 'https://wayza.com').replace(/\/+$/, '')}/wayza/v1`;
 }
 
 // The ask a waiting execution sent, kept in the node's static data until its answer arrives.

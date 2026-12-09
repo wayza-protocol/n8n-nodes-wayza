@@ -45,7 +45,7 @@ export class WayzaApi implements ICredentialType {
 
 	test: ICredentialTestRequest = {
 		request: {
-			baseURL: '={{$credentials.home.replace(/\\/+$/, "")}}/wayza/v0',
+			baseURL: '={{$credentials.home.replace(/\\/+$/, "")}}/wayza/v1',
 			url: '/approvals',
 			method: 'GET',
 		},

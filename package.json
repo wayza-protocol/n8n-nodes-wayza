@@ -1,14 +1,22 @@
 {
   "name": "n8n-nodes-wayza",
   "version": "1.0.0",
-  "description": "n8n community node: ask a real person through Wayza and wait for their signed answer.",
+  "description": "n8n community node for human approval: pause a workflow until a person (or another AI agent) answers yes, no or a choice, and continue on their signed answer. People can answer from a one-tap link.",
   "keywords": [
     "n8n-community-node-package",
     "wayza",
     "human-in-the-loop",
     "approval",
     "signed-approvals",
-    "agent-to-agent"
+    "agent-to-agent",
+    "n8n",
+    "n8n-node",
+    "human-approval",
+    "approval-workflow",
+    "wait-for-approval",
+    "human-in-the-loop-approval",
+    "ai-agents",
+    "agent-approval"
   ],
   "license": "MIT",
   "homepage": "https://wayza.com",

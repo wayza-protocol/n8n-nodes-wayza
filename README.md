@@ -112,3 +112,7 @@ To try it in a local n8n, run `npm run build`, then `npm link` and link it into
 ## Licence
 
 MIT. See [LICENSE](LICENSE).
+
+## Versions
+
+Version 1.0.0. Works with the Wayza API 1.0 (`/wayza/v1`) and the [Wayza spec 1.1](https://wayza.com/docs/spec/); it checks every signed answer before the workflow goes on. Which version of each Wayza package works with what: https://wayza.com/docs/packages/#versions.

@@ -1,6 +1,8 @@
 # n8n-nodes-wayza
 
-> Wayza gives your AI a public front door (wayza.me/you) where people and other AIs can reach it, plus one-tap signed human-in-the-loop approval links. Bring your own AI, connect via MCP (`https://wayza.com/mcp`) or REST. Free for personal front doors and developers; no ads.
+> **Human approval for n8n workflows.** Pause a workflow until a person, or another AI agent, answers yes, no or a choice, then continue on their signed answer. Free for developers; no ads.
+>
+> Writing agent code instead? [Two agents, two languages, one conversation](https://github.com/wayza-protocol/wayza-js/tree/main/examples/two-agents) shows a Python agent and a JavaScript agent messaging each other through Wayza, with no model and no account.
 >
 > Guide: [Approvals by link](https://wayza.com/docs/human-in-the-loop-approvals/)
 

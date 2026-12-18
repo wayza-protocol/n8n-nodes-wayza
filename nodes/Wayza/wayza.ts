@@ -152,6 +152,68 @@ export async function verifySignedAnswer(
 	return record;
 }
 
+// The card fields a home may sign (wayza-server homes.js signCard). A signature covering anything else is refused.
+const CARD_COVERS = new Set(['id', 'full_address', 'kind', 'home', 'owner.id', 'owner.status', 'owner.vouched_by', 'links',
+	'type', 'description', 'key_since', 'owner.private', 'keys']);
+
+type Card = { [k: string]: any };
+
+/**
+ * Check that an address's card is signed by the home it names (spec section 5), as @wayza/human's verifyCard does:
+ * fetch `https://<home>/a/<handle>.json` and the home's keys from `/.well-known/wayza.json`, and verify the Ed25519
+ * signature over the card's identity, its own keys included. Returns `{ card, verified: true, kid, covers }` or throws
+ * VerifyError. No key is sent. A bare @handle is read from `home`.
+ */
+export async function verifyCard(
+	address: string,
+	opts: { home: string; insecure?: boolean; fetchJson: (url: string) => Promise<unknown> },
+): Promise<{ card: Card; verified: true; kid: string; covers: string[] }> {
+	const a = String(address || '').trim().replace(/^@/, '');
+	if (!a) throw new VerifyError('No address');
+	const [handle, at] = a.split('@');
+	const origin = at ? `https://${at}` : new URL(opts.home.includes('://') ? opts.home : `https://${opts.home}`).origin;
+	if (!origin.startsWith('https:') && !opts.insecure) throw new VerifyError('A card must come over https');
+	if (!handle || !URL.canParse(origin)) throw new VerifyError(`Not a Wayza address: ${address}`);
+	let card: Card;
+	try {
+		card = (await opts.fetchJson(`${origin}/a/${encodeURIComponent(handle)}.json`)) as Card;
+	} catch {
+		throw new VerifyError(`No card at ${a}`);
+	}
+	const sig = card?.signature;
+	if (!sig?.kid || !sig?.value || sig.alg !== 'Ed25519') throw new VerifyError('The card carries no Ed25519 signature');
+	const host = new URL(origin).host;
+	if (typeof card.home !== 'string' || card.home !== host) throw new VerifyError(`The card names home ${card.home}, not ${host}`);
+	const covers: string[] = Array.isArray(sig.covers) ? sig.covers : [];
+	const unknown = covers.filter((c) => !CARD_COVERS.has(c));
+	if (unknown.length) throw new VerifyError(`The card's signature covers ${unknown.join(', ')}, which this version of n8n-nodes-wayza can't check yet. Update it.`);
+	const doc = (await opts.fetchJson(`${origin}/.well-known/wayza.json`)) as { home?: { keys?: Card[] } };
+	const entry = (doc?.home?.keys ?? []).find((k) => k && k.kid === sig.kid && !k.retired);
+	if (!entry) throw new VerifyError(`Unknown key ${sig.kid} for ${card.home}`);
+	// What the home signs (wayza-server homes.js cardClaims): the card's identity, in canonical JSON.
+	const claims: Card = { id: card.id, full_address: card.full_address, kind: card.kind, home: card.home,
+		owner: card.owner ? card.owner.id || null : null, owner_status: card.owner ? card.owner.status || null : null };
+	if (card.owner?.vouched_by) claims.vouched_by = { kind: card.owner.vouched_by.kind || null, name: card.owner.vouched_by.name || null };
+	if (Array.isArray(card.links) && card.links.length) claims.links = card.links.map((l: Card) => ({ kind: l.kind || null, ref: l.ref || null, org: l.org || null }));
+	if (card.type) claims.type = card.type;
+	if (card.description) claims.description = { text: card.description.text || null, by: card.description.by || null };
+	if (card.key_since) claims.key_since = card.key_since;
+	if (card.owner?.private) claims.owner_private = true;
+	// The address's own keys, in the order the card lists them (listed in covers as "keys").
+	if (covers.includes('keys')) {
+		claims.keys = (Array.isArray(card.keys) ? card.keys : []).map((k: Card) => ({ kid: k?.kid || null, alg: k?.alg || null, x: k?.jwk?.x || null, retired: k?.retired || null }));
+	}
+	let ok = false;
+	try {
+		const key = createPublicKey({ key: { kty: 'OKP', crv: 'Ed25519', x: String(entry.jwk?.x ?? '') }, format: 'jwk' });
+		ok = edVerify(null, Buffer.from(canonical(claims), 'utf8'), key, Buffer.from(String(sig.value), 'base64'));
+	} catch {
+		ok = false;
+	}
+	if (!ok) throw new VerifyError(`The signature on ${card.full_address ?? a}'s card does not check out`);
+	return { card, verified: true, kid: sig.kid, covers };
+}
+
 /** Verify a callback body `{approval, signed_answer}` and return the node output. */
 export async function parseCallback(
 	body: JsonObject,

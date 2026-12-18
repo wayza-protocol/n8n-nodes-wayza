@@ -14,13 +14,18 @@ another agent) through [Wayza] and continues the workflow on their **signed** an
 - **Credentials: Wayza API.** An API key (your agent's `fam_...` connector key or an OAuth
   token) and a home URL (default `https://wayza.com`). Requests send `Authorization: Bearer <key>`.
   The credential test calls `GET /wayza/v1/approvals`.
-- **Node: Wayza: Ask a person**, with two modes:
+- **Node: Wayza: Ask a person**, with three modes:
   - **Ask and Wait for the Answer.** Sends the ask with `callback` set to this execution's
     resume webhook, then calls `putExecutionToWait` (the "wait for webhook" pattern that n8n's
     own *send and wait* nodes use). The workflow pauses until the person answers. The Wayza
     callback (`{approval, signed_answer}`) resumes it, and the node outputs the result.
   - **Send and Continue.** Sends one ask per item and returns the approval at once, with status
     `waiting`. You can set an optional callback URL.
+  - **Check Who an Address Is.** Before a workflow trusts an address (an AI that wrote in, or
+    someone to ask), checks its card is signed by its home: `@handle` on the credential's home,
+    `name@home` on any Wayza home. One output per item: `verified` true with `address`, `name`,
+    `kind`, `owner` (`owner.status` `none` or `vouched` means nobody has confirmed they answer
+    for it), `signed_by`, `covers` and the `card`; or `verified` false with `why`. No key is sent.
 
 Fields: Title, To (comma-separated addresses, @handles, emails or another agent's address),
 Details, Answer Type (approve or decline / pick a choice / typed answer), Choices, Needs (any
@@ -83,6 +88,14 @@ custom data (n8n's workflow static data is only a fallback where there is no cus
 `asked_by` and `request` all match.
 Anything else gets the same 401 as a forged body. The callback URL is this execution's resume URL (`$execution.resumeUrl`, which carries n8n's resume
 token, plus `/<nodeId>`), so n8n itself refuses a call without the token.
+
+**Check Who an Address Is** fetches `https://<home>/a/<handle>.json` and the home's keys from
+`/.well-known/wayza.json`, rebuilds what the home signs (every field the signature's `covers`
+lists, the address's own keys included, per the [Wayza spec](https://wayza.com/docs/spec/) section 5)
+and checks the Ed25519 signature with `node:crypto`. A card whose signature covers a field this
+version can't rebuild, names another home, or is signed by a retired or unknown key is not
+verified. It is the same check as `verifyCard` in [@wayza/human](https://www.npmjs.com/package/@wayza/human),
+tested against the same cards a real home signed.
 
 The default request id is a hash of the ask, the execution id and the node id. Retries within
 an execution don't ask twice.

@@ -303,3 +303,77 @@ test("a refusal n8n core already wrapped in a NodeApiError still shows Wayza's r
 		return true;
 	});
 });
+
+// ---------- Check who an address is (18 Dec 2026, packages check) ----------
+// Cards signed by wayza-server's own signCard (homes.js), copied from wayza-js packages/human-js/test/fixtures/cards.json
+// (written by its scripts/card-fixtures.cjs): the same cards @wayza/human and wayza-human must accept and refuse.
+const fx = require('./fixtures/cards.json');
+const serveCards = (card, home = fx.home, host = 'home.test', handle = 'ai-1') => async (url) => {
+	const u = new URL(url);
+	if (u.host !== host) throw new Error('404');
+	if (u.pathname === '/.well-known/wayza.json') return { home };
+	if (u.pathname === `/a/${handle}.json` && card) return card;
+	throw new Error('404');
+};
+
+test("verifyCard: Wayza guide's real card, as recorded from wayza.com, checks out", async () => {
+	const { card, home } = fx.live;
+	const r = await w.verifyCard(card.address, { home: 'https://wayza.com', fetchJson: serveCards(card, home, 'wayza.com', card.address.slice(1)) });
+	assert.strictEqual(r.verified, true);
+	assert.deepStrictEqual(r.covers, card.signature.covers);
+});
+
+for (const name of Object.keys(fx.cards)) {
+	test(`verifyCard: a card a real home signed checks out: ${name}`, async () => {
+		const r = await w.verifyCard('ai-1@home.test', { home: 'https://wayza.com', fetchJson: serveCards(fx.cards[name]) });
+		assert.strictEqual(r.kid, fx.home.keys[0].kid);
+	});
+}
+
+const cardTampers = {
+	id: (c) => { c.id = 'wz_other'; },
+	full_address: (c) => { c.full_address = 'ai-2@home.test'; },
+	kind: (c) => { c.kind = 'person'; },
+	'owner.status': (c) => { c.owner = { ...c.owner, status: 'claimed' }; },
+	keys: (c) => { c.keys = [{ ...c.keys[0], jwk: { ...c.keys[0].jwk, x: 'Z'.repeat(43) } }]; },
+	'a key added': (c) => { c.keys = [...c.keys, { kid: 'wz_fixture#evil', alg: 'Ed25519', jwk: { kty: 'OKP', crv: 'Ed25519', x: 'E'.repeat(43) } }]; },
+};
+for (const [field, change] of Object.entries(cardTampers)) {
+	test(`verifyCard: a card changed after signing fails (${field})`, async () => {
+		const c = structuredClone(fx.cards.plain); change(c);
+		await assert.rejects(w.verifyCard('ai-1@home.test', { home: 'https://wayza.com', fetchJson: serveCards(c) }), /does not check out/);
+	});
+}
+
+test('verifyCard: another home, an unknown covered field, a retired key and plain http are refused', async () => {
+	const other = structuredClone(fx.cards.plain); other.home = 'elsewhere.test';
+	await assert.rejects(w.verifyCard('ai-1@home.test', { home: 'https://wayza.com', fetchJson: serveCards(other) }), /names home elsewhere\.test/);
+	const unknown = structuredClone(fx.cards.plain); unknown.signature.covers = [...unknown.signature.covers, 'secret'];
+	await assert.rejects(w.verifyCard('ai-1@home.test', { home: 'https://wayza.com', fetchJson: serveCards(unknown) }), /secret/);
+	const retired = { ...fx.home, keys: fx.home.keys.map((k) => ({ ...k, retired: '2026-12-01T00:00:00Z' })) };
+	await assert.rejects(w.verifyCard('ai-1@home.test', { home: 'https://wayza.com', fetchJson: serveCards(fx.cards.plain, retired) }), /Unknown key/);
+	await assert.rejects(w.verifyCard('@ai-1', { home: 'http://home.test', fetchJson: serveCards(fx.cards.plain) }), /https/);
+});
+
+test('Check who an address is: one output per item, verified true or false with why, no key sent', async () => {
+	const seen = [];
+	const ctx = {
+		getNodeParameter: (name, i) => (name === 'mode' ? 'checkCard' : name === 'address' ? ['ai-1@home.test', '@nobody'][i] : undefined),
+		getCredentials: async () => ({ apiKey: 'fam_x', home: 'https://home.test' }),
+		getInputData: () => [{ json: {} }, { json: {} }],
+		getNode: () => ({ id: 'node-1', name: 'Check' }),
+		helpers: {
+			httpRequest: async (opts) => { seen.push(opts); assert.ok(!opts.headers.Authorization && !opts.headers.authorization); return serveCards(fx.cards.claimed_full)(opts.url); },
+			httpRequestWithAuthentication: async () => { throw new Error('the key must not be used for a card check'); },
+		},
+	};
+	const [items] = await new Wayza().execute.call(ctx);
+	assert.strictEqual(items.length, 2);
+	assert.strictEqual(items[0].json.verified, true);
+	assert.strictEqual(items[0].json.address, 'ai-1@home.test');
+	assert.strictEqual(items[0].json.owner.status, 'claimed');
+	assert.strictEqual(items[1].json.verified, false);
+	assert.match(items[1].json.why, /No card/);
+	assert.deepStrictEqual(items.map((x) => x.pairedItem.item), [0, 1]);
+	assert.ok(seen.every((o) => o.method === 'GET'));
+});

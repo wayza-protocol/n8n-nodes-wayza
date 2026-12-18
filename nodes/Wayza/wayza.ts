@@ -174,12 +174,8 @@ export async function verifyCard(
 	const origin = at ? `https://${at}` : new URL(opts.home.includes('://') ? opts.home : `https://${opts.home}`).origin;
 	if (!origin.startsWith('https:') && !opts.insecure) throw new VerifyError('A card must come over https');
 	if (!handle || !URL.canParse(origin)) throw new VerifyError(`Not a Wayza address: ${address}`);
-	let card: Card;
-	try {
-		card = (await opts.fetchJson(`${origin}/a/${encodeURIComponent(handle)}.json`)) as Card;
-	} catch {
-		throw new VerifyError(`No card at ${a}`);
-	}
+	const card = (await opts.fetchJson(`${origin}/a/${encodeURIComponent(handle)}.json`).catch(() => null)) as Card | null;
+	if (!card || typeof card !== 'object') throw new VerifyError(`No card at ${a}`);
 	const sig = card?.signature;
 	if (!sig?.kid || !sig?.value || sig.alg !== 'Ed25519') throw new VerifyError('The card carries no Ed25519 signature');
 	const host = new URL(origin).host;

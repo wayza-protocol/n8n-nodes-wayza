@@ -377,3 +377,27 @@ test('Check who an address is: one output per item, verified true or false with 
 	assert.deepStrictEqual(items.map((x) => x.pairedItem.item), [0, 1]);
 	assert.ok(seen.every((o) => o.method === 'GET'));
 });
+
+test('Version 1.1 reads "operation"; workflows saved on version 1 keep "mode"', async () => {
+	const desc = new Wayza().description;
+	assert.deepStrictEqual(desc.version, [1, 1.1]);
+	assert.strictEqual(desc.defaultVersion, 1.1);
+	const names = desc.properties.map((p) => p.name);
+	assert.ok(names.includes('mode') && names.includes('operation'));
+	const op = desc.properties.find((p) => p.name === 'operation');
+	assert.ok(op.options.every((o) => typeof o.action === 'string' && o.action.length));
+	const asked = [];
+	const ctx = {
+		getNodeParameter: (name, i) => { asked.push(name); return name === 'operation' ? 'checkCard' : name === 'address' ? 'ai-1@home.test' : undefined; },
+		getCredentials: async () => ({ apiKey: 'fam_x', home: 'https://home.test' }),
+		getInputData: () => [{ json: {} }],
+		getNode: () => ({ id: 'node-1', name: 'Check', typeVersion: 1.1 }),
+		helpers: {
+			httpRequest: async (opts) => serveCards(fx.cards.claimed_full)(opts.url),
+			httpRequestWithAuthentication: async () => { throw new Error('the key must not be used for a card check'); },
+		},
+	};
+	const [items] = await new Wayza().execute.call(ctx);
+	assert.strictEqual(items[0].json.verified, true);
+	assert.ok(!asked.includes('mode'));
+});

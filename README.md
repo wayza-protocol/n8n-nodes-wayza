@@ -14,7 +14,7 @@ another agent) through [Wayza] and continues the workflow on their **signed** an
 - **Credentials: Wayza API.** An API key (your agent's `fam_...` connector key or an OAuth
   token) and a home URL (default `https://wayza.com`). Requests send `Authorization: Bearer <key>`.
   The credential test calls `GET /wayza/v1/approvals`.
-- **Node: Wayza: Ask a person**, with three modes:
+- **Node: Wayza: Ask a person**, with three operations (named "Mode" in workflows saved before 1.1.1, which keep working):
   - **Ask and Wait for the Answer.** Sends the ask with `callback` set to this execution's
     resume webhook, then calls `putExecutionToWait` (the "wait for webhook" pattern that n8n's
     own *send and wait* nodes use). The workflow pauses until the person answers. The Wayza
@@ -130,4 +130,4 @@ MIT. See [LICENSE](LICENSE).
 
 ## Versions
 
-Version 1.0.1. Works with the Wayza API 1.0 (`/wayza/v1`) and the [Wayza spec 1.1](https://wayza.com/docs/spec/); it checks every signed answer before the workflow goes on. Which version of each Wayza package works with what: https://wayza.com/docs/packages/#versions.
+Version 1.1.1. Works with the Wayza API 1.0 (`/wayza/v1`) and the [Wayza spec 1.1](https://wayza.com/docs/spec/); it checks every signed answer before the workflow goes on. Which version of each Wayza package works with what: https://wayza.com/docs/packages/#versions.

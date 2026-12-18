@@ -32,7 +32,7 @@ import {
 } from './wayza';
 
 // Keep in step with package.json (a test checks it).
-export const VERSION = '1.1.0';
+export const VERSION = '1.1.1';
 const USER_AGENT = `n8n-nodes-wayza/${VERSION}`;
 
 // The { error } text Wayza sent with a failed request, wherever this n8n version put the response.
@@ -94,8 +94,11 @@ export class Wayza implements INodeType {
 		name: 'wayza',
 		icon: { light: 'file:wayza.svg', dark: 'file:wayza.dark.svg' },
 		group: ['transform'],
-		version: 1,
-		subtitle: '={{ $parameter["mode"] === "send" ? "Send and continue" : $parameter["mode"] === "checkCard" ? "Check an address" : "Ask and wait" }}',
+		// 1.1 names the choice "operation", as n8n's node checks ask; workflows saved on 1 keep "mode".
+		version: [1, 1.1],
+		defaultVersion: 1.1,
+		subtitle:
+			'={{ ($parameter["operation"] || $parameter["mode"]) === "send" ? "Send and continue" : ($parameter["operation"] || $parameter["mode"]) === "checkCard" ? "Check an address" : "Ask and wait" }}',
 		description: 'Ask a real person (or another agent) through Wayza and continue on their signed answer',
 		defaults: { name: 'Ask a person' },
 		inputs: [NodeConnectionTypes.Main],
@@ -115,13 +118,43 @@ export class Wayza implements INodeType {
 			},
 		],
 		waitingNodeTooltip:
-			'={{ $parameter["mode"] === "sendAndWait" ? "Waiting for the person to answer in Wayza" : "" }}',
+			'={{ ($parameter["operation"] || $parameter["mode"]) === "sendAndWait" ? "Waiting for the person to answer in Wayza" : "" }}',
 		properties: [
 			{
 				displayName: 'Mode',
 				name: 'mode',
 				type: 'options',
 				noDataExpression: true,
+				displayOptions: { show: { '@version': [1] } },
+				options: [
+					{
+						name: 'Ask and Wait for the Answer',
+						value: 'sendAndWait',
+						description: 'Pause the workflow until the person answers, then output the signed answer',
+						action: 'Ask a person and wait for the answer',
+					},
+					{
+						name: 'Send and Continue',
+						value: 'send',
+						description: 'Send the ask and continue at once with the approval (status "waiting")',
+						action: 'Send an ask and continue',
+					},
+					{
+						name: 'Check Who an Address Is',
+						value: 'checkCard',
+						description:
+							"Check an address's card is signed by its home before trusting it: whether it is a person or an AI, and whose AI it is",
+						action: 'Check an address card',
+					},
+				],
+				default: 'sendAndWait',
+			},
+			{
+				displayName: 'Operation',
+				name: 'operation',
+				type: 'options',
+				noDataExpression: true,
+				displayOptions: { show: { '@version': [{ _cnd: { gte: 1.1 } }] } },
 				options: [
 					{
 						name: 'Ask and Wait for the Answer',
@@ -154,11 +187,11 @@ export class Wayza implements INodeType {
 				placeholder: '@ai-1f2e3d4c or ai-1f2e3d4c@wayza.com',
 				description:
 					'The Wayza address to check. A bare @handle is read from your Wayza home; name@home from that home. No key is sent.',
-				displayOptions: { show: { mode: ['checkCard'] } },
+				displayOptions: { hide: { mode: ['sendAndWait', 'send'], operation: ['sendAndWait', 'send'] } },
 			},
 			{
 				displayName: 'Title',
-				displayOptions: { hide: { mode: ['checkCard'] } },
+				displayOptions: { hide: { mode: ['checkCard'], operation: ['checkCard'] } },
 				name: 'title',
 				type: 'string',
 				required: true,
@@ -168,7 +201,7 @@ export class Wayza implements INodeType {
 			},
 			{
 				displayName: 'To',
-				displayOptions: { hide: { mode: ['checkCard'] } },
+				displayOptions: { hide: { mode: ['checkCard'], operation: ['checkCard'] } },
 				name: 'to',
 				type: 'string',
 				required: true,
@@ -179,7 +212,7 @@ export class Wayza implements INodeType {
 			},
 			{
 				displayName: 'Details',
-				displayOptions: { hide: { mode: ['checkCard'] } },
+				displayOptions: { hide: { mode: ['checkCard'], operation: ['checkCard'] } },
 				name: 'details',
 				type: 'string',
 				typeOptions: { rows: 3 },
@@ -188,7 +221,7 @@ export class Wayza implements INodeType {
 			},
 			{
 				displayName: 'Answer Type',
-				displayOptions: { hide: { mode: ['checkCard'] } },
+				displayOptions: { hide: { mode: ['checkCard'], operation: ['checkCard'] } },
 				name: 'answerType',
 				type: 'options',
 				options: [
@@ -205,18 +238,18 @@ export class Wayza implements INodeType {
 				default: '',
 				placeholder: 'Full refund, Half, No',
 				description: '2 to 10 options, comma-separated, each up to 100 characters',
-				displayOptions: { show: { answerType: ['choices'] }, hide: { mode: ['checkCard'] } },
+				displayOptions: { show: { answerType: ['choices'] }, hide: { mode: ['checkCard'], operation: ['checkCard'] } },
 			},
 			{
 				displayName: 'Also Allow a Typed Answer',
 				name: 'allowText',
 				type: 'boolean',
 				default: false,
-				displayOptions: { show: { answerType: ['choices'] }, hide: { mode: ['checkCard'] } },
+				displayOptions: { show: { answerType: ['choices'] }, hide: { mode: ['checkCard'], operation: ['checkCard'] } },
 			},
 			{
 				displayName: 'Needs',
-				displayOptions: { hide: { mode: ['checkCard'] } },
+				displayOptions: { hide: { mode: ['checkCard'], operation: ['checkCard'] } },
 				name: 'needs',
 				type: 'options',
 				options: [
@@ -227,7 +260,7 @@ export class Wayza implements INodeType {
 			},
 			{
 				displayName: 'Require a Person',
-				displayOptions: { hide: { mode: ['checkCard'] } },
+				displayOptions: { hide: { mode: ['checkCard'], operation: ['checkCard'] } },
 				name: 'requirePerson',
 				type: 'boolean',
 				default: true,
@@ -236,7 +269,7 @@ export class Wayza implements INodeType {
 			},
 			{
 				displayName: 'Options',
-				displayOptions: { hide: { mode: ['checkCard'] } },
+				displayOptions: { hide: { mode: ['checkCard'], operation: ['checkCard'] } },
 				name: 'options',
 				type: 'collection',
 				placeholder: 'Add option',
@@ -315,7 +348,9 @@ export class Wayza implements INodeType {
 	};
 
 	async execute(this: IExecuteFunctions): Promise<INodeExecutionData[][]> {
-		const mode = this.getNodeParameter('mode', 0) as string;
+		const mode = ((this.getNode()?.typeVersion ?? 1) >= 1.1
+			? this.getNodeParameter('operation', 0)
+			: this.getNodeParameter('mode', 0)) as string;
 		const creds = (await this.getCredentials('wayzaApi')) as unknown as Creds;
 		const call = async (method: IHttpRequestMethods, path: string, body?: JsonObject): Promise<JsonObject> => {
 			try {

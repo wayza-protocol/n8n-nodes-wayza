@@ -1,6 +1,6 @@
 {
   "node": "n8n-nodes-wayza.wayza",
-  "nodeVersion": "1.0",
+  "nodeVersion": "1.1",
   "codexVersion": "1.0",
   "categories": ["Communication", "Utility"],
   "subcategories": { "Utility": ["Human in the loop"] },

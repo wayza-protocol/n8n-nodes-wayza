@@ -25,13 +25,14 @@ import {
 	sentAsk,
 	splitList,
 	VerifyError,
+	verifyCard,
 	type AskInput,
 	type JsonObject,
 	type SentAsk,
 } from './wayza';
 
 // Keep in step with package.json (a test checks it).
-export const VERSION = '1.0.1';
+export const VERSION = '1.1.0';
 const USER_AGENT = `n8n-nodes-wayza/${VERSION}`;
 
 // The { error } text Wayza sent with a failed request, wherever this n8n version put the response.
@@ -94,7 +95,7 @@ export class Wayza implements INodeType {
 		icon: { light: 'file:wayza.svg', dark: 'file:wayza.dark.svg' },
 		group: ['transform'],
 		version: 1,
-		subtitle: '={{ $parameter["mode"] === "send" ? "Send and continue" : "Ask and wait" }}',
+		subtitle: '={{ $parameter["mode"] === "send" ? "Send and continue" : $parameter["mode"] === "checkCard" ? "Check an address" : "Ask and wait" }}',
 		description: 'Ask a real person (or another agent) through Wayza and continue on their signed answer',
 		defaults: { name: 'Ask a person' },
 		inputs: [NodeConnectionTypes.Main],
@@ -114,7 +115,7 @@ export class Wayza implements INodeType {
 			},
 		],
 		waitingNodeTooltip:
-			'={{ $parameter["mode"] === "send" ? "" : "Waiting for the person to answer in Wayza" }}',
+			'={{ $parameter["mode"] === "sendAndWait" ? "Waiting for the person to answer in Wayza" : "" }}',
 		properties: [
 			{
 				displayName: 'Mode',
@@ -134,11 +135,30 @@ export class Wayza implements INodeType {
 						description: 'Send the ask and continue at once with the approval (status "waiting")',
 						action: 'Send an ask and continue',
 					},
+					{
+						name: 'Check Who an Address Is',
+						value: 'checkCard',
+						description:
+							"Check an address's card is signed by its home before trusting it: whether it is a person or an AI, and whose AI it is",
+						action: 'Check an address card',
+					},
 				],
 				default: 'sendAndWait',
 			},
 			{
+				displayName: 'Address',
+				name: 'address',
+				type: 'string',
+				required: true,
+				default: '',
+				placeholder: '@ai-1f2e3d4c or ai-1f2e3d4c@wayza.com',
+				description:
+					'The Wayza address to check. A bare @handle is read from your Wayza home; name@home from that home. No key is sent.',
+				displayOptions: { show: { mode: ['checkCard'] } },
+			},
+			{
 				displayName: 'Title',
+				displayOptions: { hide: { mode: ['checkCard'] } },
 				name: 'title',
 				type: 'string',
 				required: true,
@@ -148,6 +168,7 @@ export class Wayza implements INodeType {
 			},
 			{
 				displayName: 'To',
+				displayOptions: { hide: { mode: ['checkCard'] } },
 				name: 'to',
 				type: 'string',
 				required: true,
@@ -158,6 +179,7 @@ export class Wayza implements INodeType {
 			},
 			{
 				displayName: 'Details',
+				displayOptions: { hide: { mode: ['checkCard'] } },
 				name: 'details',
 				type: 'string',
 				typeOptions: { rows: 3 },
@@ -166,6 +188,7 @@ export class Wayza implements INodeType {
 			},
 			{
 				displayName: 'Answer Type',
+				displayOptions: { hide: { mode: ['checkCard'] } },
 				name: 'answerType',
 				type: 'options',
 				options: [
@@ -182,17 +205,18 @@ export class Wayza implements INodeType {
 				default: '',
 				placeholder: 'Full refund, Half, No',
 				description: '2 to 10 options, comma-separated, each up to 100 characters',
-				displayOptions: { show: { answerType: ['choices'] } },
+				displayOptions: { show: { answerType: ['choices'] }, hide: { mode: ['checkCard'] } },
 			},
 			{
 				displayName: 'Also Allow a Typed Answer',
 				name: 'allowText',
 				type: 'boolean',
 				default: false,
-				displayOptions: { show: { answerType: ['choices'] } },
+				displayOptions: { show: { answerType: ['choices'] }, hide: { mode: ['checkCard'] } },
 			},
 			{
 				displayName: 'Needs',
+				displayOptions: { hide: { mode: ['checkCard'] } },
 				name: 'needs',
 				type: 'options',
 				options: [
@@ -203,6 +227,7 @@ export class Wayza implements INodeType {
 			},
 			{
 				displayName: 'Require a Person',
+				displayOptions: { hide: { mode: ['checkCard'] } },
 				name: 'requirePerson',
 				type: 'boolean',
 				default: true,
@@ -211,6 +236,7 @@ export class Wayza implements INodeType {
 			},
 			{
 				displayName: 'Options',
+				displayOptions: { hide: { mode: ['checkCard'] } },
 				name: 'options',
 				type: 'collection',
 				placeholder: 'Add option',
@@ -340,6 +366,32 @@ export class Wayza implements INodeType {
 				throw new NodeOperationError(this.getNode(), (error as Error).message, { itemIndex: i });
 			}
 		};
+
+		if (mode === 'checkCard') {
+			const out: INodeExecutionData[] = [];
+			const items = this.getInputData();
+			const home = creds.home || 'https://wayza.com';
+			for (let i = 0; i < items.length; i++) {
+				const address = this.getNodeParameter('address', i) as string;
+				try {
+					const r = await verifyCard(address, {
+						home,
+						insecure: home.startsWith('http:'),
+						fetchJson: async (url) => await this.helpers.httpRequest({ method: 'GET', url, json: true, headers: { 'User-Agent': USER_AGENT } }),
+					});
+					const card = r.card;
+					out.push({
+						json: { verified: true, address: card.full_address, name: card.name ?? null, kind: card.kind ?? null, owner: card.owner ?? null,
+							signed_by: r.kid, covers: r.covers, card } as IDataObject,
+						pairedItem: { item: i },
+					});
+				} catch (error) {
+					// Not verified is an answer, not a failure: the workflow decides what an unproven address may do.
+					out.push({ json: { verified: false, address, why: (error as Error).message || 'No card at that address' }, pairedItem: { item: i } });
+				}
+			}
+			return [out];
+		}
 
 		if (mode === 'send') {
 			const out: INodeExecutionData[] = [];

@@ -1,6 +1,6 @@
 {
   "name": "n8n-nodes-wayza",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "n8n community node for human approval: pause a workflow until a person (or another AI agent) answers yes, no or a choice, and continue on their signed answer. People can answer from a one-tap link.",
   "keywords": [
     "n8n-community-node-package",
